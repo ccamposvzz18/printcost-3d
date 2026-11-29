@@ -283,10 +283,12 @@
 const DEFAULTS = {
   currency: 'MXN', name: '', qty: 1, hours: 3, mins: 30,
   material: 'PLA', spoolPrice: 400, spoolWeight: 1000, grams: 60, waste: 5,
-  watts: 150, kwh: 2.5, printerCost: 8000, lifeHours: 5000, maint: 1,
+  watts: 150, kwh: 1.5, printerCost: 9000, lifeHours: 5000, maint: 1,
   prepMin: 10, postMin: 10, laborRate: 80, design: 0,
-  extras: 0, packaging: 10, failRate: 10, margin: 40, fee: 0, tax: 16
+  extras: 0, packaging: 5, failRate: 10, margin: 40, fee: 0, tax: 0
 };
+// Defaults anteriores: si alguien guardó estos valores sin cambiarlos, se actualizan a los nuevos.
+const OLD_DEFAULTS = { kwh: 2.5, printerCost: 8000, packaging: 10, tax: 16 };
 const FIELDS = Object.keys(DEFAULTS);
 const COLORS = { Material: '#3b82f6', Electricidad: '#f59e0b', Impresora: '#8b5cf6', 'Mano de obra': '#10b981', Extras: '#ec4899', Fallos: '#ef4444' };
 const $ = id => document.getElementById(id);
@@ -295,6 +297,10 @@ function load(key, fb) { try { const v = localStorage.getItem(key); return v ? J
 function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
 
 let state = Object.assign({}, DEFAULTS, load('p3d_state', {}));
+if (load('p3d_defaults_v', 1) < 2) {
+  for (const [k, old] of Object.entries(OLD_DEFAULTS)) if (state[k] === old) state[k] = DEFAULTS[k];
+  store('p3d_defaults_v', 2);
+}
 let history = load('p3d_history', []);
 
 function fill() { FIELDS.forEach(f => { $(f).value = state[f]; }); }
