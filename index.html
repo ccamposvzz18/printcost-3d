@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrintCost 3D</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1b1f24; --muted: #667080;
+    --border: #dfe3e8; --accent: #2563eb; --accent-soft: #e8efff;
+    --good: #15803d; --warn: #b45309; --input: #fbfcfd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1216; --card: #171b21; --text: #e7eaee; --muted: #94a0b0;
+      --border: #2a313a; --accent: #6b9bff; --accent-soft: #1c2740;
+      --good: #4ade80; --warn: #fbbf24; --input: #12161b;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1216; --card: #171b21; --text: #e7eaee; --muted: #94a0b0;
+    --border: #2a313a; --accent: #6b9bff; --accent-soft: #1c2740;
+    --good: #4ade80; --warn: #fbbf24; --input: #12161b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 20px 16px 8px; max-width: 1180px; margin: 0 auto;
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 8px 16px 40px;
+    display: grid; grid-template-columns: 1fr 380px; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .forms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 640px) { .forms { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; }
+  .wide { grid-column: 1 / -1; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  label span.hint { font-size: 11px; opacity: .8; }
+  input, select { width: 100%; margin-top: 4px; padding: 8px 10px; font: inherit; color: var(--text);
+    background: var(--input); border: 1px solid var(--border); border-radius: 8px; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; padding: 8px 12px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .result { position: sticky; top: 16px; }
+  .big { font-size: 34px; font-weight: 700; color: var(--accent); margin: 2px 0; font-variant-numeric: tabular-nums; }
+  .sub { color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td { padding: 6px 0; border-bottom: 1px solid var(--border); }
+  td:last-child { text-align: right; }
+  tr.total td { font-weight: 700; border-bottom: none; padding-top: 10px; }
+  .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 12px 0 6px; background: var(--border); }
+  .bar div { height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  .tiers td { font-size: 14px; }
+  .profit { color: var(--good); }
+  .hist-item { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .hist-item button { padding: 2px 8px; font-size: 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .warn { color: var(--warn); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PrintCost 3D</h1>
+    <p>Calcula costo real y precio de venta sugerido de tus impresiones 3D.</p>
+  </div>
+  <div class="actions" style="margin:0">
+    <select id="currency" title="Moneda" style="width:auto;margin:0">
+      <option value="MXN">MXN $</option><option value="USD">USD $</option><option value="EUR">EUR €</option>
+      <option value="COP">COP $</option><option value="ARS">ARS $</option><option value="CLP">CLP $</option>
+      <option value="PEN">PEN S/</option>
+    </select>
+    <button id="reset">Restablecer</button>
+  </div>
+</header>
+
+<main>
+  <div class="forms">
+    <section class="card wide">
+      <h2>Pieza</h2>
+      <div class="row3">
+        <label>Nombre<input id="name" type="text" placeholder="Ej. Llavero dragón"></label>
+        <label>Piezas por impresión<input id="qty" type="number" min="1" step="1"></label>
+        <label>Tiempo impresión (h : min)
+          <div class="row" style="gap:6px"><input id="hours" type="number" min="0" step="1"><input id="mins" type="number" min="0" max="59" step="1"></div>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Material</h2>
+      <label>Tipo de filamento
+        <select id="material">
+          <option value="PLA">PLA</option><option value="PETG">PETG</option><option value="ABS">ABS</option>
+          <option value="TPU">TPU</option><option value="ASA">ASA</option><option value="Resina">Resina</option>
+          <option value="Otro">Otro</option>
+        </select>
+      </label>
+      <div class="row">
+        <label>Precio del rollo<input id="spoolPrice" type="number" min="0" step="0.01"></label>
+        <label>Peso rollo (g)<input id="spoolWeight" type="number" min="1" step="1"></label>
+      </div>
+      <div class="row">
+        <label>Gramos usados <span class="hint">(del slicer)</span><input id="grams" type="number" min="0" step="0.1"></label>
+        <label>Desperdicio % <span class="hint">(purga, soportes)</span><input id="waste" type="number" min="0" step="1"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Electricidad e impresora</h2>
+      <div class="row">
+        <label>Consumo (W)<input id="watts" type="number" min="0" step="1"></label>
+        <label>Precio kWh<input id="kwh" type="number" min="0" step="0.01"></label>
+      </div>
+      <div class="row">
+        <label>Costo impresora<input id="printerCost" type="number" min="0" step="1"></label>
+        <label>Vida útil (h)<input id="lifeHours" type="number" min="1" step="1"></label>
+      </div>
+      <label>Mantenimiento por hora <span class="hint">(boquillas, camas, lubricante)</span><input id="maint" type="number" min="0" step="0.01"></label>
+    </section>
+
+    <section class="card">
+      <h2>Mano de obra</h2>
+      <div class="row">
+        <label>Preparación (min) <span class="hint">(slicer, carga)</span><input id="prepMin" type="number" min="0" step="1"></label>
+        <label>Post-proceso (min) <span class="hint">(por pieza)</span><input id="postMin" type="number" min="0" step="1"></label>
+      </div>
+      <label>Tarifa por hora<input id="laborRate" type="number" min="0" step="0.01"></label>
+      <label>Diseño / modelado (monto fijo)<input id="design" type="number" min="0" step="0.01"></label>
+    </section>
+
+    <section class="card">
+      <h2>Extras y venta</h2>
+      <div class="row">
+        <label>Extras <span class="hint">(imanes, tornillos, pintura)</span><input id="extras" type="number" min="0" step="0.01"></label>
+        <label>Empaque / envío<input id="packaging" type="number" min="0" step="0.01"></label>
+      </div>
+      <div class="row">
+        <label>Tasa de fallo %<input id="failRate" type="number" min="0" max="90" step="1"></label>
+        <label>Margen ganancia %<input id="margin" type="number" min="0" max="90" step="1"></label>
+      </div>
+      <div class="row">
+        <label>Comisión plataforma %<input id="fee" type="number" min="0" max="50" step="0.1"></label>
+        <label>Impuesto (IVA) %<input id="tax" type="number" min="0" max="50" step="0.1"></label>
+      </div>
+    </section>
+
+    <section class="card wide">
+      <h2>Log en Google Sheets</h2>
+      <label>Tu clave <span class="hint">(te la da quien administra la hoja; tu nombre sale de la clave)</span>
+        <input id="userKey" type="password" autocomplete="off" placeholder="Ej. ABC123">
+      </label>
+      <label>URL de Google Sheets <span class="hint">(URL /exec del Apps Script; ver google-apps-script.gs)</span>
+        <input id="sheetUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+      </label>
+      <div class="actions" style="margin-top:0;align-items:center">
+        <button id="testSheet">Probar conexión</button>
+        <span id="sheetStatus" class="sub"></span>
+      </div>
+    </section>
+
+    <section class="card wide">
+      <h2>Historial de cotizaciones</h2>
+      <div id="history"><p class="sub">Sin cotizaciones guardadas.</p></div>
+    </section>
+  </div>
+
+  <aside class="card result">
+    <h2>Resultado <span id="resName" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div class="sub">Precio de venta sugerido (por pieza, con impuesto)</div>
+    <div class="big" id="price">—</div>
+    <div class="sub" id="priceNote"></div>
+
+    <div class="bar" id="bar"></div>
+    <div class="legend" id="legend"></div>
+
+    <table style="margin-top:12px">
+      <tbody id="breakdown"></tbody>
+    </table>
+
+    <h2 style="margin-top:18px">Venta por pieza</h2>
+    <table><tbody id="sale"></tbody></table>
+
+    <h2 style="margin-top:18px">Otros márgenes</h2>
+    <table class="tiers"><tbody id="tiers"></tbody></table>
+    <p id="warn" class="warn"></p>
+
+    <div class="actions">
+      <button class="primary" id="save">Guardar cotización</button>
+      <button id="copy">Copiar resumen</button>
+    </div>
+  </aside>
+</main>
+
+<script>
+const DEFAULTS = {
+  currency: 'MXN', name: '', qty: 1, hours: 3, mins: 30,
+  material: 'PLA', spoolPrice: 400, spoolWeight: 1000, grams: 60, waste: 5,
+  watts: 150, kwh: 2.5, printerCost: 8000, lifeHours: 5000, maint: 1,
+  prepMin: 10, postMin: 10, laborRate: 80, design: 0,
+  extras: 0, packaging: 10, failRate: 10, margin: 40, fee: 0, tax: 16
+};
+const FIELDS = Object.keys(DEFAULTS);
+const COLORS = { Material: '#3b82f6', Electricidad: '#f59e0b', Impresora: '#8b5cf6', 'Mano de obra': '#10b981', Extras: '#ec4899', Fallos: '#ef4444' };
+const $ = id => document.getElementById(id);
+
+function load(key, fb) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fb; } catch { return fb; } }
+function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
+
+let state = Object.assign({}, DEFAULTS, load('p3d_state', {}));
+let history = load('p3d_history', []);
+
+function fill() { FIELDS.forEach(f => { $(f).value = state[f]; }); }
+function read() {
+  FIELDS.forEach(f => {
+    const el = $(f);
+    state[f] = (el.type === 'number') ? (parseFloat(el.value) || 0) : el.value;
+  });
+}
+
+function money(n) {
+  const c = state.currency;
+  const noDec = c === 'CLP' || c === 'COP';
+  try {
+    return new Intl.NumberFormat('es-MX', { style: 'currency', currency: c,
+      minimumFractionDigits: noDec ? 0 : 2, maximumFractionDigits: noDec ? 0 : 2 }).format(n);
+  } catch { return n.toFixed(2); }
+}
+
+function calc(s, marginOverride) {
+  const qty = Math.max(1, Math.round(s.qty));
+  const hrs = s.hours + s.mins / 60;
+  const material = (s.grams * (1 + s.waste / 100)) / Math.max(1, s.spoolWeight) * s.spoolPrice;
+  const energy = s.watts / 1000 * hrs * s.kwh;
+  const machine = (s.printerCost / Math.max(1, s.lifeHours) + s.maint) * hrs;
+  // preparación y diseño por lote; post-proceso por pieza
+  const labor = (s.prepMin / 60 * s.laborRate + s.design) + s.postMin / 60 * s.laborRate * qty;
+  // Costos por lote (toda la placa); extras y empaque son por pieza
+  const batch = material + energy + machine;
+  const failures = (material + energy + machine) * (s.failRate / 100);
+  const perUnit = {
+    Material: material / qty,
+    Electricidad: energy / qty,
+    Impresora: machine / qty,
+    'Mano de obra': labor / qty,
+    Extras: s.extras + s.packaging,
+    Fallos: failures / qty
+  };
+  const cost = Object.values(perUnit).reduce((a, b) => a + b, 0);
+  const m = (marginOverride ?? s.margin) / 100;
+  const f = s.fee / 100;
+  const denom = 1 - m - f;
+  const net = denom > 0.01 ? cost / denom : NaN;     // precio sin impuesto
+  const feeAmt = net * f;
+  const profit = net - feeAmt - cost;
+  const final = net * (1 + s.tax / 100);
+  return { qty, perUnit, cost, net, feeAmt, profit, final, taxAmt: final - net, batchTotal: cost * qty, hrs };
+}
+
+function render() {
+  const r = calc(state);
+  $('resName').textContent = state.name ? '· ' + state.name : '';
+  const ok = isFinite(r.final);
+  $('price').textContent = ok ? money(r.final) : '—';
+  $('priceNote').textContent = ok
+    ? `${r.qty > 1 ? `Lote de ${r.qty}: ${money(r.final * r.qty)} · ` : ''}Costo: ${money(r.cost)} · Ganancia: ${money(r.profit)}`
+    : '';
+  $('warn').textContent = ok ? '' : 'Margen + comisión deben sumar menos de 100%.';
+
+  // barra
+  const parts = Object.entries(r.perUnit).filter(([, v]) => v > 0);
+  $('bar').innerHTML = parts.map(([k, v]) => `<div style="width:${v / r.cost * 100}%;background:${COLORS[k]}" title="${k}"></div>`).join('');
+  $('legend').innerHTML = parts.map(([k, v]) => `<span><i style="background:${COLORS[k]}"></i>${k} ${Math.round(v / r.cost * 100)}%</span>`).join('');
+
+  $('breakdown').innerHTML = Object.entries(r.perUnit).map(([k, v]) => `<tr><td>${k}</td><td>${money(v)}</td></tr>`).join('')
+    + `<tr class="total"><td>Costo por pieza</td><td>${money(r.cost)}</td></tr>`;
+
+  $('sale').innerHTML = ok ? `
+    <tr><td>Costo</td><td>${money(r.cost)}</td></tr>
+    <tr><td>Comisión plataforma</td><td>${money(r.feeAmt)}</td></tr>
+    <tr><td>Ganancia (${state.margin}%)</td><td class="profit">${money(r.profit)}</td></tr>
+    <tr><td>Precio sin impuesto</td><td>${money(r.net)}</td></tr>
+    <tr><td>Impuesto (${state.tax}%)</td><td>${money(r.taxAmt)}</td></tr>
+    <tr class="total"><td>Precio final</td><td>${money(r.final)}</td></tr>` : '';
+
+  const tiers = [20, 30, 50, 60, 70].filter(t => t !== state.margin);
+  $('tiers').innerHTML = `<tr><td class="sub">Margen</td><td class="sub">Precio final · Ganancia</td></tr>` + tiers.map(t => {
+    const x = calc(state, t);
+    return isFinite(x.final) ? `<tr><td>${t}%</td><td>${money(x.final)} · <span class="profit">${money(x.profit)}</span></td></tr>` : '';
+  }).join('');
+
+  store('p3d_state', state);
+}
+
+function renderHistory() {
+  if (!history.length) { $('history').innerHTML = '<p class="sub">Sin cotizaciones guardadas.</p>'; return; }
+  $('history').innerHTML = history.map((h, i) => `
+    <div class="hist-item">
+      <div><strong>${escapeHtml(h.state.name || 'Sin nombre')}</strong> · ${h.state.material} · ${h.state.grams} g · ${h.date}<br>
+        <span class="sub">Costo ${fmt(h.state.currency, h.cost)} → Precio ${fmt(h.state.currency, h.final)}</span></div>
+      <div style="white-space:nowrap"><button data-load="${i}">Cargar</button> <button data-del="${i}">✕</button></div>
+    </div>`).join('');
+}
+function fmt(cur, n) { const c = state.currency; state.currency = cur; const s = money(n); state.currency = c; return s; }
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+document.addEventListener('input', e => { if (FIELDS.includes(e.target.id)) { read(); render(); } });
+document.addEventListener('change', e => { if (FIELDS.includes(e.target.id)) { read(); render(); renderHistory(); } });
+
+$('reset').onclick = () => { if (confirm('¿Restablecer valores por defecto?')) { state = { ...DEFAULTS }; fill(); render(); } };
+// ---- Log en Google Sheets ----
+// Pega aquí la URL /exec del Apps Script para que toda la familia la tenga ya configurada.
+const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbwIXyt90btlWqp6att1Llld-knC8cDhPS3ui_L1lp791QMMbJBQg0sSLxAzlzEyluX4DA/exec';
+
+const round2 = n => Math.round(n * 100) / 100;
+function setSheetStatus(msg, color) { $('sheetStatus').textContent = msg; $('sheetStatus').style.color = color || ''; }
+$('sheetUrl').value = load('p3d_sheetUrl', '') || DEFAULT_SHEET_URL;
+$('sheetUrl').addEventListener('change', () => { store('p3d_sheetUrl', $('sheetUrl').value.trim()); setSheetStatus(''); });
+const userKey = () => $('userKey').value.trim().toUpperCase();
+$('userKey').value = load('p3d_key', '');
+$('userKey').addEventListener('change', () => { store('p3d_key', userKey()); setSheetStatus(''); });
+
+async function sendToSheet(r) {
+  const url = $('sheetUrl').value.trim();
+  if (!url) { setSheetStatus('Sin URL configurada: guardado solo en este navegador.', 'var(--warn)'); return; }
+  if (!userKey()) { setSheetStatus('Falta tu clave: guardado solo en este navegador.', 'var(--warn)'); return; }
+  const p = r.perUnit;
+  const payload = {
+    key: userKey(),
+    name: state.name || 'Sin nombre', material: state.material, qty: r.qty,
+    hours: round2(r.hrs), grams: state.grams,
+    material_cost: round2(p.Material), energy: round2(p.Electricidad), machine: round2(p.Impresora),
+    labor: round2(p['Mano de obra']), extras: round2(p.Extras), failures: round2(p.Fallos),
+    cost: round2(r.cost), margin: state.margin, fee: state.fee, tax: state.tax,
+    profit: round2(r.profit), net: round2(r.net), final: round2(r.final),
+    batchTotal: round2(r.final * r.qty), currency: state.currency
+  };
+  setSheetStatus('Enviando a Google Sheets…');
+  try {
+    // text/plain evita preflight CORS con Apps Script
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (data.ok) setSheetStatus('✓ Registrado en Google Sheets', 'var(--good)');
+    else setSheetStatus('Error del script: ' + data.error, 'var(--warn)');
+  } catch (err) {
+    setSheetStatus('No se pudo enviar (revisa URL y que el acceso sea "Cualquier usuario").', 'var(--warn)');
+  }
+}
+
+$('testSheet').onclick = async () => {
+  const url = $('sheetUrl').value.trim();
+  if (!url) { setSheetStatus('Pega primero la URL.', 'var(--warn)'); return; }
+  if (!userKey()) { setSheetStatus('Escribe tu clave.', 'var(--warn)'); return; }
+  store('p3d_sheetUrl', url); store('p3d_key', userKey());
+  setSheetStatus('Probando…');
+  try {
+    const sep = url.includes('?') ? '&' : '?';
+    const data = await (await fetch(url + sep + 'key=' + encodeURIComponent(userKey()))).json();
+    if (data.ok) setSheetStatus('✓ Conectado como ' + data.user, 'var(--good)');
+    else setSheetStatus(data.error || 'Respuesta inesperada', 'var(--warn)');
+  } catch { setSheetStatus('No responde. Revisa la URL y los permisos de la implementación.', 'var(--warn)'); }
+};
+
+$('save').onclick = () => {
+  const r = calc(state);
+  if (!isFinite(r.final)) return;
+  history.unshift({ state: { ...state }, cost: r.cost, final: r.final, date: new Date().toLocaleDateString('es-MX') });
+  history = history.slice(0, 50);
+  store('p3d_history', history); renderHistory();
+  sendToSheet(r);
+};
+$('history').onclick = e => {
+  const l = e.target.dataset.load, d = e.target.dataset.del;
+  if (l !== undefined) { state = { ...DEFAULTS, ...history[l].state }; fill(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (d !== undefined) { history.splice(d, 1); store('p3d_history', history); renderHistory(); }
+};
+$('copy').onclick = () => {
+  const r = calc(state);
+  const txt = `${state.name || 'Pieza 3D'} (${state.material}, ${state.grams} g, ${state.hours}h ${state.mins}m)\n`
+    + Object.entries(r.perUnit).map(([k, v]) => `- ${k}: ${money(v)}`).join('\n')
+    + `\nCosto por pieza: ${money(r.cost)}\nPrecio de venta: ${money(r.final)} (ganancia ${money(r.profit)})`;
+  navigator.clipboard?.writeText(txt).then(() => { $('copy').textContent = '¡Copiado!'; setTimeout(() => $('copy').textContent = 'Copiar resumen', 1500); });
+};
+
+fill(); render(); renderHistory();
+</script>
+</body>
+</html>
