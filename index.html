@@ -78,6 +78,15 @@
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .warn { color: var(--warn); font-size: 13px; }
 
+  /* Pantalla de acceso */
+  #gate { display: none; min-height: 100vh; min-height: 100dvh; align-items: center; justify-content: center; padding: 16px; }
+  #gate form { width: 100%; max-width: 360px; }
+  #gate input { font-size: 16px; min-height: 44px; }
+  #gate button { min-height: 44px; }
+  body.locked #gate { display: flex; }
+  body.locked > header, body.locked > main, body.locked > .mobilebar { display: none !important; }
+  header a { color: var(--accent); }
+
   /* Etiquetas en columna: la pista va abajo del título y el campo siempre alineado al fondo */
   label { display: flex; flex-direction: column; gap: 4px; }
   label > input, label > select, label > .row { margin-top: auto; }
@@ -119,11 +128,23 @@
   }
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="gate">
+  <form id="gateForm" class="card" autocomplete="off">
+    <h1>PrintCost 3D</h1>
+    <p class="sub" style="margin:4px 0 16px">Escribe tu clave para entrar.</p>
+    <label>Clave
+      <input id="gateKey" type="password" autocapitalize="characters" autocomplete="off" placeholder="Ej. ABC123" required>
+    </label>
+    <button class="primary" type="submit" id="gateBtn" style="width:100%">Entrar</button>
+    <p id="gateMsg" class="sub" style="margin:12px 0 0;min-height:1.4em"></p>
+  </form>
+</div>
+
 <header>
   <div>
     <h1>PrintCost 3D</h1>
-    <p>Calcula costo real y precio de venta sugerido de tus impresiones 3D.</p>
+    <p>Hola, <strong id="helloName"></strong> · <a href="#" id="logout">Salir</a></p>
   </div>
   <div class="actions" style="margin:0">
     <select id="currency" title="Moneda" style="width:auto;margin:0">
@@ -247,9 +268,7 @@
     <details class="card acc" data-acc="sheet">
       <summary><span class="acc-title">Log en Google Sheets</span><span class="acc-sum" id="sum-sheet"></span></summary>
       <div class="acc-body">
-        <label>Tu clave <span class="hint">(te la da quien administra la hoja)</span>
-          <input id="userKey" type="password" autocomplete="off" autocapitalize="characters" placeholder="Ej. ABC123">
-        </label>
+        <p class="sub" style="margin:0 0 10px">Cada cotización que guardes se registra a nombre de <strong id="sheetName"></strong>.</p>
         <div class="actions" style="margin-top:0;align-items:center">
           <button id="testSheet">Probar conexión</button>
         </div>
@@ -422,14 +441,48 @@ const round2 = n => Math.round(n * 100) / 100;
 function setSheetStatus(msg, color) { $('sheetStatus').textContent = msg; $('sheetStatus').style.color = color || ''; }
 $('sheetUrl').value = load('p3d_sheetUrl', '') || DEFAULT_SHEET_URL;
 $('sheetUrl').addEventListener('change', () => { store('p3d_sheetUrl', $('sheetUrl').value.trim()); setSheetStatus(''); });
-const userKey = () => $('userKey').value.trim().toUpperCase();
-$('userKey').value = load('p3d_key', '');
-$('userKey').addEventListener('change', () => { store('p3d_key', userKey()); setSheetStatus(''); });
+// ---- Sesión: la clave se valida contra el Apps Script (la hoja vuelve a validarla al guardar) ----
+let session = load('p3d_session', null); // { key, user }
+const userKey = () => (session && session.key) || '';
+const sheetUrl = () => $('sheetUrl').value.trim() || DEFAULT_SHEET_URL;
+try { localStorage.removeItem('p3d_key'); } catch {}
+
+async function verifyKey(key) {
+  const url = sheetUrl();
+  const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key));
+  return res.json(); // { ok, user } | { ok:false, error }
+}
+function unlock() {
+  $('helloName').textContent = session.user;
+  $('sheetName').textContent = session.user;
+  document.body.classList.remove('locked');
+  sheetSummary();
+}
+function lock(msg) {
+  session = null; store('p3d_session', null);
+  document.body.classList.add('locked');
+  $('gateKey').value = ''; $('gateMsg').textContent = msg || ''; $('gateMsg').style.color = msg ? 'var(--warn)' : '';
+  setTimeout(() => $('gateKey').focus(), 50);
+}
+$('gateForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const key = $('gateKey').value.trim().toUpperCase();
+  if (!key) return;
+  $('gateBtn').disabled = true; $('gateMsg').style.color = ''; $('gateMsg').textContent = 'Verificando…';
+  try {
+    const data = await verifyKey(key);
+    if (data.ok) { session = { key, user: data.user }; store('p3d_session', session); $('gateMsg').textContent = ''; unlock(); }
+    else { $('gateMsg').textContent = 'Clave no válida.'; $('gateMsg').style.color = 'var(--warn)'; }
+  } catch {
+    $('gateMsg').textContent = 'No se pudo verificar. Revisa tu conexión a internet.'; $('gateMsg').style.color = 'var(--warn)';
+  }
+  $('gateBtn').disabled = false;
+});
+$('logout').onclick = e => { e.preventDefault(); lock(); };
 
 async function sendToSheet(r) {
-  const url = $('sheetUrl').value.trim();
-  if (!url) { setSheetStatus('Sin URL configurada: guardado solo en este navegador.', 'var(--warn)'); return; }
-  if (!userKey()) { setSheetStatus('Falta tu clave: guardado solo en este navegador.', 'var(--warn)'); return; }
+  const url = sheetUrl();
+  if (!userKey()) { lock('Vuelve a escribir tu clave.'); return; }
   const p = r.perUnit;
   const payload = {
     key: userKey(),
@@ -447,6 +500,7 @@ async function sendToSheet(r) {
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
     const data = await res.json();
     if (data.ok) setSheetStatus('✓ Registrado en Google Sheets', 'var(--good)');
+    else if (data.error === 'Clave no válida') lock('Tu clave ya no es válida. Pide una nueva.');
     else setSheetStatus('Error del script: ' + data.error, 'var(--warn)');
   } catch (err) {
     setSheetStatus('No se pudo enviar (revisa URL y que el acceso sea "Cualquier usuario").', 'var(--warn)');
@@ -454,16 +508,11 @@ async function sendToSheet(r) {
 }
 
 $('testSheet').onclick = async () => {
-  const url = $('sheetUrl').value.trim();
-  if (!url) { setSheetStatus('Pega primero la URL.', 'var(--warn)'); return; }
-  if (!userKey()) { setSheetStatus('Escribe tu clave.', 'var(--warn)'); return; }
-  store('p3d_sheetUrl', url); store('p3d_key', userKey());
   setSheetStatus('Probando…');
   try {
-    const sep = url.includes('?') ? '&' : '?';
-    const data = await (await fetch(url + sep + 'key=' + encodeURIComponent(userKey()))).json();
+    const data = await verifyKey(userKey());
     if (data.ok) setSheetStatus('✓ Conectado como ' + data.user, 'var(--good)');
-    else setSheetStatus(data.error || 'Respuesta inesperada', 'var(--warn)');
+    else lock('Tu clave ya no es válida. Pide una nueva.');
   } catch { setSheetStatus('No responde. Revisa la URL y los permisos de la implementación.', 'var(--warn)'); }
 };
 
@@ -490,13 +539,12 @@ $('copy').onclick = () => {
 
 // ---- Acordeón: recuerda qué secciones dejó abiertas cada quien ----
 const accState = load('p3d_acc', {});
-function sheetSummary() { $('sum-sheet').textContent = userKey() ? 'Clave guardada' : 'Falta tu clave'; }
+function sheetSummary() { $('sum-sheet').textContent = session ? session.user : ''; }
 document.querySelectorAll('details.acc').forEach(d => {
   const id = d.dataset.acc;
-  d.open = id in accState ? accState[id] : (id === 'sheet' && !userKey());
+  d.open = id in accState ? accState[id] : false;
   d.addEventListener('toggle', () => { accState[id] = d.open; store('p3d_acc', accState); });
 });
-$('userKey').addEventListener('input', sheetSummary);
 
 // ---- Teclado numérico en celular ----
 document.querySelectorAll('input[type=number]').forEach(i => { i.inputMode = i.step === '1' ? 'numeric' : 'decimal'; });
@@ -509,7 +557,19 @@ if ('IntersectionObserver' in window) {
     .observe(document.querySelector('.result'));
 }
 
-fill(); render(); renderHistory(); sheetSummary();
+fill(); render(); renderHistory();
+
+// Entrada: con sesión guardada abre directo y revalida en segundo plano
+// (si quitaron la clave de la lista, la saca; sin internet la deja seguir usando la calculadora).
+if (session && session.key) {
+  unlock();
+  verifyKey(session.key).then(d => {
+    if (d.ok) { session.user = d.user; store('p3d_session', session); unlock(); }
+    else lock('Tu clave ya no es válida. Pide una nueva.');
+  }).catch(() => {});
+} else {
+  lock();
+}
 </script>
 </body>
 </html>
