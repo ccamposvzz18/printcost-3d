@@ -83,6 +83,9 @@
   #gate form { width: 100%; max-width: 360px; }
   #gate input { font-size: 16px; min-height: 44px; }
   #gate button { min-height: 44px; }
+  #gate .logo { display: block; width: 100%; max-width: 240px; height: auto; margin: 0 auto 12px; border-radius: 12px; background: #fff; }
+  #gate h1 { text-align: center; }
+  #gate h1 + .sub { text-align: center; }
   body.locked #gate { display: flex; }
   body.locked > header, body.locked > main, body.locked > .mobilebar { display: none !important; }
   header a { color: var(--accent); }
@@ -131,6 +134,7 @@
 <body class="locked">
 <div id="gate">
   <form id="gateForm" class="card" autocomplete="off">
+    <img class="logo" src="logo.png" alt="Strada 3D" width="412" height="335">
     <h1>PrintCost 3D</h1>
     <p class="sub" style="margin:4px 0 16px">Escribe tu clave para entrar.</p>
     <label>Clave
