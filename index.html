@@ -32,8 +32,21 @@
   main { max-width: 1180px; margin: 0 auto; padding: 8px 16px 40px;
     display: grid; grid-template-columns: 1fr 380px; gap: 16px; align-items: start; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  .forms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 640px) { .forms { grid-template-columns: 1fr; } }
+  .forms { display: grid; gap: 16px; }
+
+  /* Acordeón */
+  details.acc { padding: 0; }
+  details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px;
+    padding: 14px 16px; min-height: 52px; -webkit-tap-highlight-color: transparent; }
+  details.acc > summary::-webkit-details-marker { display: none; }
+  details.acc > summary::after { content: ""; width: 8px; height: 8px; flex: none; margin-left: auto;
+    border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+  details.acc[open] > summary::after { transform: rotate(-135deg); }
+  .acc-title { font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+  .acc-sum { font-size: 13px; color: var(--text); opacity: .8; text-align: right; flex: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  details.acc[open] .acc-sum { visibility: hidden; }
+  .acc-body { padding: 0 16px 6px; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
   .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; }
   .wide { grid-column: 1 / -1; }
@@ -64,6 +77,46 @@
   .hist-item button { padding: 2px 8px; font-size: 12px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .warn { color: var(--warn); font-size: 13px; }
+
+  /* Etiquetas en columna: la pista va abajo del título y el campo siempre alineado al fondo */
+  label { display: flex; flex-direction: column; gap: 4px; }
+  label > input, label > select, label > .row { margin-top: auto; }
+  .row > label, .row3 > label { margin-bottom: 10px; }
+  .after { display: grid; gap: 16px; }
+  @media (min-width: 901px) { .result { grid-row: span 2; } }
+
+  /* Barra fija inferior con el precio (solo celular/tablet) */
+  .mobilebar { display: none; }
+  @media (max-width: 900px) {
+    .result { position: static; }
+    .mobilebar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+      align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      background: var(--card); border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 16px rgba(0,0,0,.08); transition: transform .2s; }
+    .mobilebar.hidden { transform: translateY(110%); }
+    .mobilebar .mb-price { font-size: 22px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .mobilebar .mb-sub { font-size: 12px; color: var(--muted); }
+    .mobilebar button { white-space: nowrap; }
+    main { padding-bottom: 100px; }
+  }
+
+  /* Celular */
+  @media (max-width: 640px) {
+    header { padding-top: 14px; }
+    h1 { font-size: 20px; }
+    .card { padding: 14px; }
+    .forms, main, .after { gap: 12px; }
+    input, select { font-size: 16px; padding: 10px 12px; min-height: 44px; } /* 16px evita zoom en iPhone */
+    button { min-height: 44px; padding: 10px 14px; }
+    .row3 { grid-template-columns: 1fr 1fr; }
+    .row3 > :first-child { grid-column: 1 / -1; }
+    .actions button { flex: 1; }
+    .hist-item { flex-direction: column; }
+    .hist-item div:last-child { display: flex; gap: 8px; }
+    .hist-item button { flex: 1; min-height: 36px; }
+    .big { font-size: 30px; }
+  }
 </style>
 </head>
 <body>
@@ -84,93 +137,84 @@
 
 <main>
   <div class="forms">
-    <section class="card wide">
-      <h2>Pieza</h2>
-      <div class="row3">
-        <label>Nombre<input id="name" type="text" placeholder="Ej. Llavero dragón"></label>
-        <label>Piezas por impresión<input id="qty" type="number" min="1" step="1"></label>
-        <label>Tiempo impresión (h : min)
-          <div class="row" style="gap:6px"><input id="hours" type="number" min="0" step="1"><input id="mins" type="number" min="0" max="59" step="1"></div>
+    <section class="card">
+      <h2>Esta impresión</h2>
+      <label>Nombre de la pieza<input id="name" type="text" placeholder="Ej. Llavero dragón"></label>
+      <div class="row">
+        <label>Filamento
+          <select id="material">
+            <option value="PLA">PLA</option><option value="PETG">PETG</option><option value="ABS">ABS</option>
+            <option value="TPU">TPU</option><option value="ASA">ASA</option><option value="Resina">Resina</option>
+            <option value="Otro">Otro</option>
+          </select>
         </label>
+        <label>Gramos <span class="hint">(del slicer)</span><input id="grams" type="number" min="0" step="0.1"></label>
+      </div>
+      <div class="row">
+        <label>Tiempo (h : min)
+          <div class="row" style="gap:6px"><input id="hours" type="number" min="0" step="1" aria-label="Horas"><input id="mins" type="number" min="0" max="59" step="1" aria-label="Minutos"></div>
+        </label>
+        <label>Piezas por impresión<input id="qty" type="number" min="1" step="1"></label>
       </div>
     </section>
 
-    <section class="card">
-      <h2>Material</h2>
-      <label>Tipo de filamento
-        <select id="material">
-          <option value="PLA">PLA</option><option value="PETG">PETG</option><option value="ABS">ABS</option>
-          <option value="TPU">TPU</option><option value="ASA">ASA</option><option value="Resina">Resina</option>
-          <option value="Otro">Otro</option>
-        </select>
-      </label>
-      <div class="row">
-        <label>Precio del rollo<input id="spoolPrice" type="number" min="0" step="0.01"></label>
-        <label>Peso rollo (g)<input id="spoolWeight" type="number" min="1" step="1"></label>
-      </div>
-      <div class="row">
-        <label>Gramos usados <span class="hint">(del slicer)</span><input id="grams" type="number" min="0" step="0.1"></label>
+    <details class="card acc" data-acc="material">
+      <summary><span class="acc-title">Material</span><span class="acc-sum" id="sum-material"></span></summary>
+      <div class="acc-body">
+        <div class="row">
+          <label>Precio del rollo<input id="spoolPrice" type="number" min="0" step="0.01"></label>
+          <label>Peso rollo (g)<input id="spoolWeight" type="number" min="1" step="1"></label>
+        </div>
         <label>Desperdicio % <span class="hint">(purga, soportes)</span><input id="waste" type="number" min="0" step="1"></label>
       </div>
-    </section>
+    </details>
 
-    <section class="card">
-      <h2>Electricidad e impresora</h2>
-      <div class="row">
-        <label>Consumo (W)<input id="watts" type="number" min="0" step="1"></label>
-        <label>Precio kWh<input id="kwh" type="number" min="0" step="0.01"></label>
+    <details class="card acc" data-acc="energy">
+      <summary><span class="acc-title">Electricidad e impresora</span><span class="acc-sum" id="sum-energy"></span></summary>
+      <div class="acc-body">
+        <div class="row">
+          <label>Consumo (W)<input id="watts" type="number" min="0" step="1"></label>
+          <label>Precio kWh<input id="kwh" type="number" min="0" step="0.01"></label>
+        </div>
+        <div class="row">
+          <label>Costo impresora<input id="printerCost" type="number" min="0" step="1"></label>
+          <label>Vida útil (h)<input id="lifeHours" type="number" min="1" step="1"></label>
+        </div>
+        <label>Mantenimiento por hora <span class="hint">(boquillas, camas, lubricante)</span><input id="maint" type="number" min="0" step="0.01"></label>
       </div>
-      <div class="row">
-        <label>Costo impresora<input id="printerCost" type="number" min="0" step="1"></label>
-        <label>Vida útil (h)<input id="lifeHours" type="number" min="1" step="1"></label>
-      </div>
-      <label>Mantenimiento por hora <span class="hint">(boquillas, camas, lubricante)</span><input id="maint" type="number" min="0" step="0.01"></label>
-    </section>
+    </details>
 
-    <section class="card">
-      <h2>Mano de obra</h2>
-      <div class="row">
-        <label>Preparación (min) <span class="hint">(slicer, carga)</span><input id="prepMin" type="number" min="0" step="1"></label>
-        <label>Post-proceso (min) <span class="hint">(por pieza)</span><input id="postMin" type="number" min="0" step="1"></label>
+    <details class="card acc" data-acc="labor">
+      <summary><span class="acc-title">Mano de obra</span><span class="acc-sum" id="sum-labor"></span></summary>
+      <div class="acc-body">
+        <div class="row">
+          <label>Preparación (min) <span class="hint">(slicer, carga)</span><input id="prepMin" type="number" min="0" step="1"></label>
+          <label>Post-proceso (min) <span class="hint">(por pieza)</span><input id="postMin" type="number" min="0" step="1"></label>
+        </div>
+        <div class="row">
+          <label>Tarifa por hora<input id="laborRate" type="number" min="0" step="0.01"></label>
+          <label>Diseño <span class="hint">(monto fijo)</span><input id="design" type="number" min="0" step="0.01"></label>
+        </div>
       </div>
-      <label>Tarifa por hora<input id="laborRate" type="number" min="0" step="0.01"></label>
-      <label>Diseño / modelado (monto fijo)<input id="design" type="number" min="0" step="0.01"></label>
-    </section>
+    </details>
 
-    <section class="card">
-      <h2>Extras y venta</h2>
-      <div class="row">
-        <label>Extras <span class="hint">(imanes, tornillos, pintura)</span><input id="extras" type="number" min="0" step="0.01"></label>
-        <label>Empaque / envío<input id="packaging" type="number" min="0" step="0.01"></label>
+    <details class="card acc" data-acc="sale">
+      <summary><span class="acc-title">Margen, impuestos y extras</span><span class="acc-sum" id="sum-sale"></span></summary>
+      <div class="acc-body">
+        <div class="row">
+          <label>Margen ganancia %<input id="margin" type="number" min="0" max="90" step="1"></label>
+          <label>Tasa de fallo %<input id="failRate" type="number" min="0" max="90" step="1"></label>
+        </div>
+        <div class="row">
+          <label>Comisión plataforma %<input id="fee" type="number" min="0" max="50" step="0.1"></label>
+          <label>Impuesto (IVA) %<input id="tax" type="number" min="0" max="50" step="0.1"></label>
+        </div>
+        <div class="row">
+          <label>Extras <span class="hint">(imanes, pintura)</span><input id="extras" type="number" min="0" step="0.01"></label>
+          <label>Empaque / envío<input id="packaging" type="number" min="0" step="0.01"></label>
+        </div>
       </div>
-      <div class="row">
-        <label>Tasa de fallo %<input id="failRate" type="number" min="0" max="90" step="1"></label>
-        <label>Margen ganancia %<input id="margin" type="number" min="0" max="90" step="1"></label>
-      </div>
-      <div class="row">
-        <label>Comisión plataforma %<input id="fee" type="number" min="0" max="50" step="0.1"></label>
-        <label>Impuesto (IVA) %<input id="tax" type="number" min="0" max="50" step="0.1"></label>
-      </div>
-    </section>
-
-    <section class="card wide">
-      <h2>Log en Google Sheets</h2>
-      <label>Tu clave <span class="hint">(te la da quien administra la hoja; tu nombre sale de la clave)</span>
-        <input id="userKey" type="password" autocomplete="off" placeholder="Ej. ABC123">
-      </label>
-      <label>URL de Google Sheets <span class="hint">(URL /exec del Apps Script; ver google-apps-script.gs)</span>
-        <input id="sheetUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
-      </label>
-      <div class="actions" style="margin-top:0;align-items:center">
-        <button id="testSheet">Probar conexión</button>
-        <span id="sheetStatus" class="sub"></span>
-      </div>
-    </section>
-
-    <section class="card wide">
-      <h2>Historial de cotizaciones</h2>
-      <div id="history"><p class="sub">Sin cotizaciones guardadas.</p></div>
-    </section>
+    </details>
   </div>
 
   <aside class="card result">
@@ -198,7 +242,42 @@
       <button id="copy">Copiar resumen</button>
     </div>
   </aside>
+
+  <div class="after">
+    <details class="card acc" data-acc="sheet">
+      <summary><span class="acc-title">Log en Google Sheets</span><span class="acc-sum" id="sum-sheet"></span></summary>
+      <div class="acc-body">
+        <label>Tu clave <span class="hint">(te la da quien administra la hoja)</span>
+          <input id="userKey" type="password" autocomplete="off" autocapitalize="characters" placeholder="Ej. ABC123">
+        </label>
+        <div class="actions" style="margin-top:0;align-items:center">
+          <button id="testSheet">Probar conexión</button>
+        </div>
+        <p id="sheetStatus" class="sub" style="margin:8px 0 0"></p>
+        <details style="margin-top:12px">
+          <summary class="sub" style="cursor:pointer">Avanzado</summary>
+          <label style="margin-top:8px">URL del Apps Script <span class="hint">(termina en /exec)</span>
+            <input id="sheetUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+          </label>
+        </details>
+      </div>
+    </details>
+
+    <details class="card acc" data-acc="history">
+      <summary><span class="acc-title">Historial</span><span class="acc-sum" id="sum-history"></span></summary>
+      <div class="acc-body"><div id="history"><p class="sub">Sin cotizaciones guardadas.</p></div></div>
+    </details>
+  </div>
 </main>
+
+<div class="mobilebar" id="mobilebar">
+  <div>
+    <div class="mb-price" id="mbPrice">—</div>
+    <div class="mb-sub" id="mbSub"></div>
+  </div>
+  <button id="mbDetail">Ver detalle</button>
+  <button class="primary" id="mbSave">Guardar</button>
+</div>
 
 <script>
 const DEFAULTS = {
@@ -297,10 +376,20 @@ function render() {
     return isFinite(x.final) ? `<tr><td>${t}%</td><td>${money(x.final)} · <span class="profit">${money(x.profit)}</span></td></tr>` : '';
   }).join('');
 
+  // resúmenes del acordeón y barra inferior (celular)
+  const s = state;
+  $('sum-material').textContent = `${money(s.spoolPrice)} / ${s.spoolWeight} g · ${s.waste}% desp.`;
+  $('sum-energy').textContent = `${s.watts} W · ${money(s.kwh)}/kWh`;
+  $('sum-labor').textContent = `${s.prepMin}+${s.postMin} min · ${money(s.laborRate)}/h`;
+  $('sum-sale').textContent = `Margen ${s.margin}% · IVA ${s.tax}%${s.fee ? ` · com. ${s.fee}%` : ''}`;
+  $('mbPrice').textContent = ok ? money(r.final) : '—';
+  $('mbSub').textContent = ok ? `Costo ${money(r.cost)} · Gana ${money(r.profit)}` : 'Revisa margen';
+
   store('p3d_state', state);
 }
 
 function renderHistory() {
+  $('sum-history').textContent = history.length ? `${history.length} guardada${history.length > 1 ? 's' : ''}` : 'Vacío';
   if (!history.length) { $('history').innerHTML = '<p class="sub">Sin cotizaciones guardadas.</p>'; return; }
   $('history').innerHTML = history.map((h, i) => `
     <div class="hist-item">
@@ -390,7 +479,28 @@ $('copy').onclick = () => {
   navigator.clipboard?.writeText(txt).then(() => { $('copy').textContent = '¡Copiado!'; setTimeout(() => $('copy').textContent = 'Copiar resumen', 1500); });
 };
 
-fill(); render(); renderHistory();
+// ---- Acordeón: recuerda qué secciones dejó abiertas cada quien ----
+const accState = load('p3d_acc', {});
+function sheetSummary() { $('sum-sheet').textContent = userKey() ? 'Clave guardada' : 'Falta tu clave'; }
+document.querySelectorAll('details.acc').forEach(d => {
+  const id = d.dataset.acc;
+  d.open = id in accState ? accState[id] : (id === 'sheet' && !userKey());
+  d.addEventListener('toggle', () => { accState[id] = d.open; store('p3d_acc', accState); });
+});
+$('userKey').addEventListener('input', sheetSummary);
+
+// ---- Teclado numérico en celular ----
+document.querySelectorAll('input[type=number]').forEach(i => { i.inputMode = i.step === '1' ? 'numeric' : 'decimal'; });
+
+// ---- Barra inferior: se oculta cuando el resultado ya está en pantalla ----
+$('mbDetail').onclick = () => document.querySelector('.result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+$('mbSave').onclick = () => $('save').click();
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) => $('mobilebar').classList.toggle('hidden', e.isIntersecting), { threshold: 0.15 })
+    .observe(document.querySelector('.result'));
+}
+
+fill(); render(); renderHistory(); sheetSummary();
 </script>
 </body>
 </html>
