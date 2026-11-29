@@ -432,9 +432,12 @@ document.addEventListener('change', e => { if (FIELDS.includes(e.target.id)) { r
 $('reset').onclick = () => { if (confirm('¿Restablecer valores por defecto?')) { state = { ...DEFAULTS }; fill(); render(); } };
 // ---- Log en Google Sheets ----
 // Pega aquí la URL /exec del Apps Script para que toda la familia la tenga ya configurada.
-const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbx_cLy2OPfXiIrTub2hOdM0--aT-9tBvGygaFqDQc-DjQnRjPeMy1-W7VvRlu3cCG1hLg/exec';
+const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbwEgTjPNWezwSBl9dZQMSQJBN7jD8qZG3AlLielLNzMjPnNo-niSiDC1luYMcx5LNKZlg/exec';
 // URLs de implementaciones archivadas: si alguien la tenía guardada, se reemplaza por la vigente.
-const ARCHIVED_SHEET_URLS = ['https://script.google.com/macros/s/AKfycbwIXyt90btlWqp6att1Llld-knC8cDhPS3ui_L1lp791QMMbJBQg0sSLxAzlzEyluX4DA/exec'];
+const ARCHIVED_SHEET_URLS = [
+  'https://script.google.com/macros/s/AKfycbwIXyt90btlWqp6att1Llld-knC8cDhPS3ui_L1lp791QMMbJBQg0sSLxAzlzEyluX4DA/exec',
+  'https://script.google.com/macros/s/AKfycbx_cLy2OPfXiIrTub2hOdM0--aT-9tBvGygaFqDQc-DjQnRjPeMy1-W7VvRlu3cCG1hLg/exec'
+];
 if (ARCHIVED_SHEET_URLS.includes(load('p3d_sheetUrl', ''))) store('p3d_sheetUrl', '');
 
 const round2 = n => Math.round(n * 100) / 100;
@@ -450,7 +453,8 @@ try { localStorage.removeItem('p3d_key'); } catch {}
 async function verifyKey(key) {
   const url = sheetUrl();
   const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key));
-  return res.json(); // { ok, user } | { ok:false, error }
+  try { return await res.json(); } // { ok, user } | { ok:false, error }
+  catch { const e = new Error('script'); e.script = true; throw e; } // Google devolvió HTML: implementación archivada o URL mala
 }
 function unlock() {
   $('helloName').textContent = session.user;
@@ -473,8 +477,11 @@ $('gateForm').addEventListener('submit', async e => {
     const data = await verifyKey(key);
     if (data.ok) { session = { key, user: data.user }; store('p3d_session', session); $('gateMsg').textContent = ''; unlock(); }
     else { $('gateMsg').textContent = 'Clave no válida.'; $('gateMsg').style.color = 'var(--warn)'; }
-  } catch {
-    $('gateMsg').textContent = 'No se pudo verificar. Revisa tu conexión a internet.'; $('gateMsg').style.color = 'var(--warn)';
+  } catch (err) {
+    $('gateMsg').textContent = err.script
+      ? 'El servicio de la hoja no está disponible. Avisa a quien administra la app.'
+      : 'No se pudo verificar. Revisa tu conexión a internet.';
+    $('gateMsg').style.color = 'var(--warn)';
   }
   $('gateBtn').disabled = false;
 });
