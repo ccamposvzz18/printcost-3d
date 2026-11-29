@@ -413,7 +413,10 @@ document.addEventListener('change', e => { if (FIELDS.includes(e.target.id)) { r
 $('reset').onclick = () => { if (confirm('¿Restablecer valores por defecto?')) { state = { ...DEFAULTS }; fill(); render(); } };
 // ---- Log en Google Sheets ----
 // Pega aquí la URL /exec del Apps Script para que toda la familia la tenga ya configurada.
-const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbwIXyt90btlWqp6att1Llld-knC8cDhPS3ui_L1lp791QMMbJBQg0sSLxAzlzEyluX4DA/exec';
+const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbx_cLy2OPfXiIrTub2hOdM0--aT-9tBvGygaFqDQc-DjQnRjPeMy1-W7VvRlu3cCG1hLg/exec';
+// URLs de implementaciones archivadas: si alguien la tenía guardada, se reemplaza por la vigente.
+const ARCHIVED_SHEET_URLS = ['https://script.google.com/macros/s/AKfycbwIXyt90btlWqp6att1Llld-knC8cDhPS3ui_L1lp791QMMbJBQg0sSLxAzlzEyluX4DA/exec'];
+if (ARCHIVED_SHEET_URLS.includes(load('p3d_sheetUrl', ''))) store('p3d_sheetUrl', '');
 
 const round2 = n => Math.round(n * 100) / 100;
 function setSheetStatus(msg, color) { $('sheetStatus').textContent = msg; $('sheetStatus').style.color = color || ''; }
