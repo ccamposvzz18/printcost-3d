@@ -83,6 +83,7 @@
   #gate form { width: 100%; max-width: 360px; }
   #gate input { font-size: 16px; min-height: 44px; }
   #gate button { min-height: 44px; }
+  .result .rounded { margin: 2px 0 6px; font-size: 15px; }
   #gate .logo { display: block; width: 100%; max-width: 240px; height: auto; margin: 0 auto 12px; border-radius: 12px; background: #fff; }
   #gate h1 { text-align: center; }
   #gate h1 + .sub { text-align: center; }
@@ -246,6 +247,7 @@
     <h2>Resultado <span id="resName" style="text-transform:none;letter-spacing:0"></span></h2>
     <div class="sub">Precio de venta sugerido (por pieza, con impuesto)</div>
     <div class="big" id="price">—</div>
+    <div class="rounded" id="priceRounded"></div>
     <div class="sub" id="priceNote"></div>
 
     <div class="bar" id="bar"></div>
@@ -370,7 +372,9 @@ function calc(s, marginOverride) {
   const feeAmt = net * f;
   const profit = net - feeAmt - cost;
   const final = net * (1 + s.tax / 100);
-  return { qty, perUnit, cost, net, feeAmt, profit, final, taxAmt: final - net, batchTotal: cost * qty, hrs };
+  // Redondeo hacia arriba de 5 en 5 (73.72 → 75, 75.10 → 80, 75.00 → 75). Se redondea a centavos antes para evitar errores de punto flotante.
+  const rounded = isFinite(final) ? Math.ceil(Math.round(final * 100) / 500) * 5 : NaN;
+  return { qty, perUnit, cost, net, feeAmt, profit, final, rounded, taxAmt: final - net, batchTotal: cost * qty, hrs };
 }
 
 function render() {
@@ -378,6 +382,7 @@ function render() {
   $('resName').textContent = state.name ? '· ' + state.name : '';
   const ok = isFinite(r.final);
   $('price').textContent = ok ? money(r.final) : '—';
+  $('priceRounded').innerHTML = ok ? `Precio redondeado: <strong>${money(r.rounded)}</strong>` : '';
   $('priceNote').textContent = ok
     ? `${r.qty > 1 ? `Lote de ${r.qty}: ${money(r.final * r.qty)} · ` : ''}Costo: ${money(r.cost)} · Ganancia: ${money(r.profit)}`
     : '';
@@ -397,7 +402,8 @@ function render() {
     <tr><td>Ganancia (${state.margin}%)</td><td class="profit">${money(r.profit)}</td></tr>
     <tr><td>Precio sin impuesto</td><td>${money(r.net)}</td></tr>
     <tr><td>Impuesto (${state.tax}%)</td><td>${money(r.taxAmt)}</td></tr>
-    <tr class="total"><td>Precio final</td><td>${money(r.final)}</td></tr>` : '';
+    <tr class="total"><td>Precio final</td><td>${money(r.final)}</td></tr>
+    <tr class="total"><td>Precio redondeado</td><td>${money(r.rounded)}</td></tr>` : '';
 
   const tiers = [20, 30, 50, 60, 70].filter(t => t !== state.margin);
   $('tiers').innerHTML = `<tr><td class="sub">Margen</td><td class="sub">Precio final · Ganancia</td></tr>` + tiers.map(t => {
@@ -412,7 +418,7 @@ function render() {
   $('sum-labor').textContent = `${s.prepMin}+${s.postMin} min · ${money(s.laborRate)}/h`;
   $('sum-sale').textContent = `Margen ${s.margin}% · IVA ${s.tax}%${s.fee ? ` · com. ${s.fee}%` : ''}`;
   $('mbPrice').textContent = ok ? money(r.final) : '—';
-  $('mbSub').textContent = ok ? `Costo ${money(r.cost)} · Gana ${money(r.profit)}` : 'Revisa margen';
+  $('mbSub').textContent = ok ? `Redondeado ${money(r.rounded)} · Costo ${money(r.cost)}` : 'Revisa margen';
 
   store('p3d_state', state);
 }
@@ -503,7 +509,7 @@ async function sendToSheet(r) {
     labor: round2(p['Mano de obra']), extras: round2(p.Extras), failures: round2(p.Fallos),
     cost: round2(r.cost), margin: state.margin, fee: state.fee, tax: state.tax,
     profit: round2(r.profit), net: round2(r.net), final: round2(r.final),
-    batchTotal: round2(r.final * r.qty), currency: state.currency
+    batchTotal: round2(r.final * r.qty), currency: state.currency, rounded: r.rounded
   };
   setSheetStatus('Enviando a Google Sheets…');
   try {
@@ -544,7 +550,7 @@ $('copy').onclick = () => {
   const r = calc(state);
   const txt = `${state.name || 'Pieza 3D'} (${state.material}, ${state.grams} g, ${state.hours}h ${state.mins}m)\n`
     + Object.entries(r.perUnit).map(([k, v]) => `- ${k}: ${money(v)}`).join('\n')
-    + `\nCosto por pieza: ${money(r.cost)}\nPrecio de venta: ${money(r.final)} (ganancia ${money(r.profit)})`;
+    + `\nCosto por pieza: ${money(r.cost)}\nPrecio de venta: ${money(r.final)} (ganancia ${money(r.profit)})\nPrecio redondeado: ${money(r.rounded)}`;
   navigator.clipboard?.writeText(txt).then(() => { $('copy').textContent = '¡Copiado!'; setTimeout(() => $('copy').textContent = 'Copiar resumen', 1500); });
 };
 
